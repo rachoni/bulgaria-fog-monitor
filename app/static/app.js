@@ -18,9 +18,10 @@ const segmentLayer = L.layerGroup().addTo(map);
 
 // Risk level color mapping configuration
 const RISK_COLORS = {
-  nominal: "#22c55e", 
+  unknown: "#64748b",
+  nominal: "#22c55e",
   yellow: "#eab308",
-  orange: "#f97316", 
+  orange: "#f97316",
   red: "#ef4444",
 };
 
@@ -155,10 +156,15 @@ async function fetchHazards() {
  */
 function render(data) {
   const level = data.risk_level;
-  statusPill.textContent = `${level.toUpperCase()} — ${data.visibility_m.toFixed(0)} m visibility`;
+  const hasVisibility = data.visibility_m !== null;
+
+  // Show "no data" instead of crashing or showing a fake value
+  statusPill.textContent = hasVisibility
+    ? `${level.toUpperCase()} — ${data.visibility_m.toFixed(0)} m visibility`
+    : "UNKNOWN — visibility data unavailable";
   statusPill.className = `pill ${level}`;
 
-  visValue.textContent = `${data.visibility_m.toFixed(0)} m`;
+  visValue.textContent = hasVisibility ? `${data.visibility_m.toFixed(0)} m` : "no data";
   riskLabel.textContent = level.toUpperCase();
   riskLabel.className = `risk-badge ${level}`;
   pm25Value.textContent = data.pm2_5_ugm3 !== null

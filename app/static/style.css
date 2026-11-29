@@ -364,3 +364,6 @@ li:last-child { border-bottom: none; }
 .risk-dot.yellow { background: #eab308; }
 .risk-dot.orange { background: #f97316; }
 .risk-dot.red { background: #ef4444; }
+
+.pill.unknown { background: #475569; color: #e2e8f0; }
+.risk-dot.unknown { background: #64748b; }
