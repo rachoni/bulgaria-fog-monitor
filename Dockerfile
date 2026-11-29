@@ -30,5 +30,5 @@ COPY . .
 # Expose port for FastAPI backend
 EXPOSE 8000
 
-# Run Uvicorn server bound to 0.0.0.0 for multi-platform network accessibility
-CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "8000"]
+# Run Uvicorn server; module path changed after moving server.py to app/main.py
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

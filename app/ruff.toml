@@ -1,0 +1,2 @@
+# Match the Python version used in the Dockerfile and CI
+target-version = "py310"

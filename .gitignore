@@ -6,6 +6,7 @@ __pycache__/
 .Python
 env/
 venv/
+.venv/
 ENV/
 build/
 develop-eggs/
@@ -41,3 +42,6 @@ share/python-wheels/
 .DS_Store
 Thumbs.db
 cache/
+
+.pytest_cache/
+.ruff_cache/

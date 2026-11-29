@@ -8,20 +8,26 @@ the 600-character content limit per Bulgarian regulation.
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import time
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Dict, List, Optional
 
 import requests
 from dotenv import load_dotenv
 
-from engine import LocalHazardReport, RiskLevel
+from app.engine import LocalHazardReport
+from app.risk import RiskLevel
 
 load_dotenv()
+
+logger = logging.getLogger(__name__)
+
+# Timeout for webhook calls, in seconds
+WEBHOOK_TIMEOUT_S = 5
 
 
 class Channel(str, Enum):
@@ -31,7 +37,7 @@ class Channel(str, Enum):
     PBZN = "pbzn"
 
 
-WEBHOOK_MAP: Dict[Channel, str] = {
+WEBHOOK_MAP: dict[Channel, str] = {
     Channel.API: os.getenv("API_ROAD_AGENCY_WEBHOOK", ""),
     Channel.MUNICIPALITY: os.getenv("MUNICIPALITY_DISPATCH_WEBHOOK", ""),
     Channel.BG_ALERT: os.getenv("BG_ALERT_GATEWAY_WEBHOOK", ""),
@@ -45,18 +51,23 @@ class DispatchRecord:
     channel: Channel
     severity: str
     visibility_m: float
-    payload: Dict
+    payload: dict
     timestamp: float
     success: bool = False
-    error: Optional[str] = None
+    error: str | None = None
 
 
 class NotificationGateway:
     def __init__(self) -> None:
-        self._log: List[DispatchRecord] = []
+        self._log: list[DispatchRecord] = []
 
-    def dispatch(self, report: LocalHazardReport) -> List[DispatchRecord]:
+    def dispatch(self, report: LocalHazardReport) -> list[DispatchRecord]:
+        # Only ORANGE and RED trigger alerts; UNKNOWN never does
         if report.risk_level not in (RiskLevel.RED, RiskLevel.ORANGE):
+            return []
+
+        # Defensive: RED/ORANGE always come from a real visibility value
+        if report.visibility_m is None:
             return []
 
         channels = (
@@ -64,7 +75,7 @@ class NotificationGateway:
             else [Channel.API, Channel.MUNICIPALITY]
         )
 
-        records: List[DispatchRecord] = []
+        records: list[DispatchRecord] = []
         for ch in channels:
             payload = self._build_payload(report, ch)
             rec = self._send_webhook(ch, payload, report)
@@ -74,23 +85,29 @@ class NotificationGateway:
         return records
 
     def _send_webhook(
-        self, channel: Channel, payload: Dict, report: LocalHazardReport
+        self, channel: Channel, payload: dict, report: LocalHazardReport
     ) -> DispatchRecord:
         dispatch_id = hashlib.sha256(
             f"{report.timestamp}:{channel.value}:{uuid.uuid4().hex}".encode()
         ).hexdigest()[:16]
         url = WEBHOOK_MAP.get(channel, "")
         success = False
-        error: Optional[str] = None
+        error: str | None = None
 
-        if url:
+        if not url:
+            error = "webhook URL not configured"
+        else:
             try:
-                resp = requests.post(url, json=payload, timeout=5)
+                resp = requests.post(url, json=payload, timeout=WEBHOOK_TIMEOUT_S)
                 success = resp.status_code < 400
                 if not success:
                     error = f"HTTP {resp.status_code}"
-            except Exception as exc:
-                error = str(exc)
+            except requests.RequestException as exc:
+                # Covers timeouts, connection errors and invalid URLs
+                error = f"{type(exc).__name__}: {exc}"
+
+        if error:
+            logger.warning("Dispatch %s via %s failed: %s", dispatch_id, channel.value, error)
 
         return DispatchRecord(
             dispatch_id=dispatch_id, channel=channel,
@@ -100,7 +117,7 @@ class NotificationGateway:
             success=success, error=error,
         )
 
-    def _build_payload(self, report: LocalHazardReport, channel: Channel) -> Dict:
+    def _build_payload(self, report: LocalHazardReport, channel: Channel) -> dict:
         bridge_names = ", ".join({b.road_name for b in report.bridges[:2]})
         return {
             "identifier": f"BG-FOG-{uuid.uuid4().hex[:8]}",
@@ -128,5 +145,5 @@ class NotificationGateway:
         }
 
     @property
-    def log(self) -> List[DispatchRecord]:
+    def log(self) -> list[DispatchRecord]:
         return list(self._log)
